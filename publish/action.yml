@@ -1,0 +1,49 @@
+name: 'Robust CDN Publish'
+description: 'Publish SS14 builds to Robust.CDN with deduplication and server builds'
+author: 'SS14 Automation'
+
+branding:
+  icon: 'upload-cloud'
+  color: 'blue'
+
+inputs:
+  cdn-url:
+    description: 'CDN base URL (e.g., https://cdn.example.com)'
+    required: true
+  fork-name:
+    description: 'Fork identifier (e.g., quantum-blue)'
+    required: true
+  publish-token:
+    description: 'CDN publish token (Bearer token)'
+    required: true
+  version:
+    description: 'Git commit hash for this version'
+    required: true
+  engine-version:
+    description: 'SS14 engine version (e.g., 0.115.0.0)'
+    required: true
+  files-directory:
+    description: 'Directory containing SS14.Client.zip and SS14.Server_*.zip files'
+    required: true
+  max-batch-size:
+    description: 'Maximum batch size in MB for blob uploads (default: 45)'
+    required: false
+    default: '45'
+  max-concurrent-uploads:
+    description: 'Maximum concurrent blob batch uploads (default: 3)'
+    required: false
+    default: '3'
+
+outputs:
+  upload-id:
+    description: 'Upload session ID'
+  total-files:
+    description: 'Total number of files in manifest'
+  uploaded-files:
+    description: 'Number of files uploaded (not deduplicated)'
+  deduplicated-files:
+    description: 'Number of files deduplicated (already on CDN)'
+
+runs:
+  using: 'node20'
+  main: 'dist/action/index.js'

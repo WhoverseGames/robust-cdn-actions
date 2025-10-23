@@ -1,0 +1,83 @@
+name: Build and Publish to CDN
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+env:
+  CDN_URL: 'https://cdn.example.com'
+  FORK_NAME: 'your-fork'
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Get Engine Tag
+        run: |
+          cd RobustToolbox
+          git fetch --depth=1
+
+      - name: Get engine version
+        id: engine-version
+        run: |
+          cd RobustToolbox
+          ENGINE_VERSION=$(git describe --tags --abbrev=0 | sed 's/^v//')
+          echo "Engine version: ${ENGINE_VERSION}"
+          echo "version=${ENGINE_VERSION}" >> $GITHUB_OUTPUT
+
+      - name: Install dependencies
+        run: dotnet restore
+
+      - name: Build Packaging
+        run: dotnet build Content.Packaging --configuration Release --no-restore /m
+
+      - name: Package server
+        run: dotnet run --project Content.Packaging server --platform win-x64 --platform linux-x64 --platform osx-x64 --platform linux-arm64
+
+      - name: Package client
+        run: dotnet run --project Content.Packaging client --no-wipe-release
+
+      - name: Publish to CDN
+        id: publish
+        uses: WhoverseGames/robust-cdn-actions/publish@v1
+        with:
+          cdn-url: ${{ env.CDN_URL }}
+          fork-name: ${{ env.FORK_NAME }}
+          publish-token: ${{ secrets.CDN_PUBLISH_TOKEN }}
+          version: ${{ github.sha }}
+          engine-version: ${{ steps.engine-version.outputs.version }}
+          files-directory: ./release
+
+      - name: Summary
+        run: |
+          echo "## Publish Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Upload ID**: \`${{ steps.publish.outputs.upload-id }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Total Files**: ${{ steps.publish.outputs.total-files }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Uploaded**: ${{ steps.publish.outputs.uploaded-files }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Deduplicated**: ${{ steps.publish.outputs.deduplicated-files }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Version \`${{ github.sha }}\` is now available on the CDN!" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload artifacts (for debugging)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: ./release/
+          retention-days: 7
