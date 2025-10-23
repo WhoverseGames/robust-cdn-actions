@@ -1,0 +1,29 @@
+{
+  "name": "robust-cdn-migrate",
+  "version": "1.0.0",
+  "description": "CLI tool for migrating SS14 builds between Robust CDN instances",
+  "main": "dist/cli.js",
+  "bin": {
+    "robust-cdn-migrate": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "cli": "node dist/cli.js"
+  },
+  "keywords": [
+    "ss14",
+    "robust",
+    "cdn",
+    "migrate",
+    "migration"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3"
+  }
+}

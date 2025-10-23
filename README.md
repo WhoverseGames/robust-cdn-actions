@@ -2,12 +2,13 @@
 
 Reusable GitHub Actions for SS14 fork automation and CDN publishing.
 
-## Available Actions
+## Available Tools
 
 ### Publish Action
 
 Publish SS14 builds to Robust.CDN with automatic deduplication and optimized batch uploads.
 
+- **Type**: GitHub Action + CLI
 - **Path**: `./publish`
 - **Documentation**: [publish/README.md](./publish/README.md)
 - **Example Workflow**: [publish/EXAMPLE-WORKFLOW.md](./publish/EXAMPLE-WORKFLOW.md)
@@ -24,6 +25,25 @@ Publish SS14 builds to Robust.CDN with automatic deduplication and optimized bat
     files-directory: ./release
 ```
 
+### Migration Tool
+
+Migrate SS14 builds between CDN instances during infrastructure migrations.
+
+- **Type**: CLI tool only
+- **Path**: `./migrate`
+- **Documentation**: [migrate/README.md](./migrate/README.md)
+
+**Quick Example:**
+```bash
+robust-cdn-migrate migrate \
+  --source-cdn https://old-cdn.example.com \
+  --source-fork my-fork \
+  --target-cdn https://new-cdn.example.com \
+  --target-fork my-fork \
+  --target-token YOUR_TOKEN \
+  --last 10
+```
+
 ## Repository Structure
 
 ```
@@ -33,6 +53,9 @@ robust-cdn-actions/
 │   ├── action.yml        # Action metadata
 │   ├── README.md         # Action documentation
 │   └── EXAMPLE-WORKFLOW.md  # Complete workflow example
+├── migrate/              # CDN migration tool
+│   ├── src/              # TypeScript source
+│   └── README.md         # Tool documentation
 └── README.md             # This file
 ```
 
