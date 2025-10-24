@@ -45,6 +45,8 @@ export interface DownloadedVersion {
     path: string;
     hash: string;
     data: Buffer;
+    uncompressedSize: number;
+    compressedSize: number;
   }>;
   serverBuilds: Array<{
     platform: string;
@@ -61,6 +63,7 @@ export type ProgressEvent =
   | { type: 'download-client-file'; version: string; current: number; total: number }
   | { type: 'download-server-build'; version: string; platform: string }
   | { type: 'version-downloaded'; version: string; clientFiles: number; serverBuilds: number }
-  | { type: 'upload-start'; version: string }
+  | { type: 'upload-start'; version: string; totalBatches: number }
+  | { type: 'upload-batch'; version: string; batchNumber: number; totalBatches: number; fileCount: number; sizeMB: number }
   | { type: 'upload-complete'; version: string; uploaded: number; deduplicated: number }
   | { type: 'migration-complete'; totalVersions: number };

@@ -89,13 +89,17 @@ program
               break;
             case 'upload-start':
               if (!options.dryRun) {
-                process.stdout.write('  Uploading to target CDN...');
+                console.log(`  Uploading to target CDN (${event.totalBatches} batch${event.totalBatches > 1 ? 'es' : ''})...`);
+              }
+              break;
+            case 'upload-batch':
+              if (!options.dryRun) {
+                console.log(`    Batch ${event.batchNumber}/${event.totalBatches}: ${event.fileCount} files (${event.sizeMB} MB) ✓`);
               }
               break;
             case 'upload-complete':
               if (!options.dryRun) {
-                console.log(' ✓');
-                console.log(`  Uploaded: ${event.uploaded} files, Deduplicated: ${event.deduplicated} files\n`);
+                console.log(`  Upload complete: ${event.uploaded} files uploaded, ${event.deduplicated} files deduplicated\n`);
               } else {
                 console.log('  (Skipped upload - dry run mode)\n');
               }

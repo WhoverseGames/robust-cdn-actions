@@ -23,7 +23,7 @@ export async function migrateCDN(options: MigrateOptions): Promise<{
   };
 
   const sourceClient = new SourceCDNClient(sourceCdnUrl, sourceForkName);
-  const targetClient = new TargetCDNClient(targetCdnUrl, targetForkName, targetPublishToken);
+  const targetClient = new TargetCDNClient(targetCdnUrl, targetForkName, targetPublishToken, emit);
 
   // Fetch server manifest
   emit({ type: 'fetch-manifest' });
@@ -81,9 +81,7 @@ export async function migrateCDN(options: MigrateOptions): Promise<{
     });
 
     if (!dryRun) {
-      // Upload to target
-      emit({ type: 'upload-start', version });
-
+      // Upload to target (progress events emitted by targetClient)
       const { uploaded, deduplicated } = await targetClient.uploadVersion(downloadedVersion);
 
       totalUploaded += uploaded;
@@ -131,16 +129,18 @@ async function downloadVersion(
   // Download client files using binary protocol
   const clientFilesMap = await sourceClient.downloadClientFiles(version, clientManifest);
 
-  // Convert map to array with hashes
+  // Convert map to array with hashes and size information
   const clientFiles = clientManifest.map(entry => {
-    const data = clientFilesMap.get(entry.path);
-    if (!data) {
+    const fileInfo = clientFilesMap.get(entry.path);
+    if (!fileInfo) {
       throw new Error(`Missing file data for ${entry.path}`);
     }
     return {
       path: entry.path,
       hash: entry.hash,
-      data
+      data: fileInfo.data,
+      uncompressedSize: fileInfo.uncompressedSize,
+      compressedSize: fileInfo.compressedSize
     };
   });
 

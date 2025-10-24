@@ -1,0 +1,21 @@
+{
+  "name": "@robust-cdn-actions/shared",
+  "version": "1.0.0",
+  "description": "Shared utilities for Robust CDN actions",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "keywords": [
+    "ss14",
+    "robust",
+    "cdn"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3"
+  }
+}

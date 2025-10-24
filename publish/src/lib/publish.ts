@@ -7,9 +7,10 @@ import {
   ProgressEvent
 } from './types';
 import { extractZipFiles } from './zip-extractor';
-import { blake2bHash, hexToBytes } from './hash';
+import { blake2bHash } from './hash';
 import { compressZstd } from './compression';
 import { CDNClient } from './cdn-client';
+import { buildBlobBatch, createBatches as createBinaryBatches, BlobEntry } from '@robust-cdn-actions/shared';
 
 export async function publishToRobustCDN(options: PublishOptions): Promise<PublishResult> {
   const {
@@ -84,19 +85,33 @@ export async function publishToRobustCDN(options: PublishOptions): Promise<Publi
     const missingHashSet = new Set(missingHashes);
     const missingFiles = files.filter(f => missingHashSet.has(f.hash));
 
-    const batches = await createBatches(missingFiles, maxBatchSizeMB * 1024 * 1024);
+    // Convert to BlobEntry format with compression
+    const blobs: BlobEntry[] = await Promise.all(
+      missingFiles.map(async (file) => {
+        const compressed = await compressZstd(file.data);
+        return {
+          hash: file.hash,
+          data: compressed,
+          uncompressedSize: file.size,
+          compressedSize: compressed.length
+        };
+      })
+    );
 
-    const uploadBatch = async (batch: FileEntry[], batchNumber: number) => {
-      const batchSizeMB = batch.reduce((sum, f) => sum + f.data.length, 0) / (1024 * 1024);
+    const batches = createBinaryBatches(blobs, maxBatchSizeMB * 1024 * 1024);
+
+    const uploadBatch = async (batch: BlobEntry[], batchNumber: number) => {
+      const batchSizeBytes = batch.reduce((sum, b) => sum + 32 + 4 + 4 + b.data.length, 0);
+      const batchSizeMB = Math.round((batchSizeBytes / (1024 * 1024)) * 100) / 100;
 
       emit({
         type: 'batch-upload-start',
         batchNumber,
         fileCount: batch.length,
-        sizeMB: Math.round(batchSizeMB * 100) / 100
+        sizeMB: batchSizeMB
       });
 
-      const batchData = await buildBlobBatch(batch);
+      const batchData = buildBlobBatch(batch);
       await client.uploadBlobBatch(uploadId, batchData);
 
       emit({ type: 'batch-upload-complete', batchNumber });
@@ -134,45 +149,4 @@ export async function publishToRobustCDN(options: PublishOptions): Promise<Publi
   return result;
 }
 
-async function createBatches(files: FileEntry[], maxBatchSize: number): Promise<FileEntry[][]> {
-  const batches: FileEntry[][] = [];
-  let currentBatch: FileEntry[] = [];
-  let currentBatchSize = 0;
-
-  for (const file of files) {
-    const compressedSize = (await compressZstd(file.data)).length;
-    const entrySize = 32 + 4 + compressedSize;
-
-    if (currentBatchSize + entrySize > maxBatchSize && currentBatch.length > 0) {
-      batches.push(currentBatch);
-      currentBatch = [];
-      currentBatchSize = 0;
-    }
-
-    currentBatch.push(file);
-    currentBatchSize += entrySize;
-  }
-
-  if (currentBatch.length > 0) {
-    batches.push(currentBatch);
-  }
-
-  return batches;
-}
-
-async function buildBlobBatch(files: FileEntry[]): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-
-  for (const file of files) {
-    const hashBytes = hexToBytes(file.hash);
-    const compressed = await compressZstd(file.data);
-    const sizeBuffer = Buffer.alloc(4);
-    sizeBuffer.writeUInt32LE(compressed.length, 0);
-
-    chunks.push(hashBytes);
-    chunks.push(sizeBuffer);
-    chunks.push(compressed);
-  }
-
-  return Buffer.concat(chunks);
-}
+// Binary protocol utilities now in shared library

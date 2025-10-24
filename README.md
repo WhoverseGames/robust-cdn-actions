@@ -56,6 +56,9 @@ robust-cdn-actions/
 ├── migrate/              # CDN migration tool
 │   ├── src/              # TypeScript source
 │   └── README.md         # Tool documentation
+├── shared/               # Shared utilities
+│   ├── src/              # Binary protocol implementation
+│   └── README.md         # Library documentation
 └── README.md             # This file
 ```
 

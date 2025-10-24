@@ -57,7 +57,7 @@ export class SourceCDNClient {
   async downloadClientFiles(
     version: string,
     manifestEntries: ClientManifestEntry[]
-  ): Promise<Map<string, Buffer>> {
+  ): Promise<Map<string, { data: Buffer; uncompressedSize: number; compressedSize: number }>> {
     // Build request body: array of file indices (4-byte little-endian integers)
     const indices = manifestEntries.map((_, index) => index);
     const requestBody = Buffer.alloc(indices.length * 4);
@@ -90,8 +90,8 @@ export class SourceCDNClient {
   private parseDownloadResponse(
     data: Buffer,
     manifestEntries: ClientManifestEntry[]
-  ): Map<string, Buffer> {
-    const files = new Map<string, Buffer>();
+  ): Map<string, { data: Buffer; uncompressedSize: number; compressedSize: number }> {
+    const files = new Map<string, { data: Buffer; uncompressedSize: number; compressedSize: number }>();
     let offset = 0;
 
     // Read stream header (4 bytes)
@@ -100,37 +100,33 @@ export class SourceCDNClient {
 
     const preCompressed = (flags & 0x01) !== 0;
 
-    // Read each file
+    if (!preCompressed) {
+      throw new Error('Non-PreCompressed mode not supported');
+    }
+
+    // Read each file (PreCompressed mode: 8-byte headers)
     for (let i = 0; i < manifestEntries.length; i++) {
       const entry = manifestEntries[i];
 
-      if (preCompressed) {
-        // Read uncompressed size (4 bytes)
-        const uncompressedSize = data.readUInt32LE(offset);
-        offset += 4;
+      // Read uncompressed size (4 bytes)
+      const uncompressedSize = data.readUInt32LE(offset);
+      offset += 4;
 
-        // Read compressed size (4 bytes)
-        const compressedSize = data.readUInt32LE(offset);
-        offset += 4;
+      // Read compressed size (4 bytes)
+      // 0 = uncompressed, >0 = ZStd compressed
+      const compressedSize = data.readUInt32LE(offset);
+      offset += 4;
 
-        // Read file data
-        const fileData = data.subarray(offset, offset + (compressedSize || uncompressedSize));
-        offset += (compressedSize || uncompressedSize);
+      // Read file data
+      const dataSize = compressedSize || uncompressedSize;
+      const fileData = data.subarray(offset, offset + dataSize);
+      offset += dataSize;
 
-        // TODO: Decompress if compressed
-        // For now, assume we're storing the compressed version
-        files.set(entry.path, fileData);
-      } else {
-        // Read uncompressed size (4 bytes)
-        const size = data.readUInt32LE(offset);
-        offset += 4;
-
-        // Read file data
-        const fileData = data.subarray(offset, offset + size);
-        offset += size;
-
-        files.set(entry.path, fileData);
-      }
+      files.set(entry.path, {
+        data: fileData,
+        uncompressedSize,
+        compressedSize
+      });
     }
 
     return files;

@@ -1,4 +1,5 @@
 import { DownloadedVersion } from './types';
+import { buildBlobBatch, createBatches as createBinaryBatches, BlobEntry } from '@robust-cdn-actions/shared';
 
 interface StartPublishRequest {
   version: string;
@@ -24,7 +25,8 @@ export class TargetCDNClient {
   constructor(
     private readonly baseUrl: string,
     private readonly forkName: string,
-    private readonly token: string
+    private readonly token: string,
+    private readonly onProgress?: (event: any) => void
   ) {}
 
   async uploadVersion(downloadedVersion: DownloadedVersion): Promise<{
@@ -55,9 +57,43 @@ export class TargetCDNClient {
         missingHashSet.has(f.hash)
       );
 
-      // For simplicity, upload all in one batch
-      // In production, you'd want to batch by size
-      await this.uploadBlobBatch(uploadId, missingFiles);
+      // Convert to BlobEntry format
+      const blobs: BlobEntry[] = missingFiles.map(f => ({
+        hash: f.hash,
+        data: f.data,
+        uncompressedSize: f.uncompressedSize,
+        compressedSize: f.compressedSize
+      }));
+
+      // Batch files by size (max 50 MB per batch)
+      const batches = createBinaryBatches(blobs, 50 * 1024 * 1024);
+
+      if (this.onProgress) {
+        this.onProgress({
+          type: 'upload-start',
+          version: downloadedVersion.version,
+          totalBatches: batches.length
+        });
+      }
+
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i];
+        const batchSizeBytes = batch.reduce((sum, b) => sum + 32 + 4 + 4 + b.data.length, 0);
+        const batchSizeMB = Math.round((batchSizeBytes / (1024 * 1024)) * 100) / 100;
+
+        if (this.onProgress) {
+          this.onProgress({
+            type: 'upload-batch',
+            version: downloadedVersion.version,
+            batchNumber: i + 1,
+            totalBatches: batches.length,
+            fileCount: batch.length,
+            sizeMB: batchSizeMB
+          });
+        }
+
+        await this.uploadBlobBatch(uploadId, batch);
+      }
     }
 
     // Upload server builds
@@ -94,25 +130,10 @@ export class TargetCDNClient {
 
   private async uploadBlobBatch(
     uploadId: string,
-    files: Array<{ path: string; hash: string; data: Buffer }>
+    blobs: BlobEntry[]
   ): Promise<void> {
-    // Build batch data: [hash: 32 bytes][size: 4 bytes LE][data: <size> bytes]
-    const chunks: Buffer[] = [];
-
-    for (const file of files) {
-      // Convert hex hash to bytes
-      const hashBytes = Buffer.from(file.hash, 'hex');
-
-      // File data is already compressed from source CDN
-      const sizeBuffer = Buffer.alloc(4);
-      sizeBuffer.writeUInt32LE(file.data.length, 0);
-
-      chunks.push(hashBytes);
-      chunks.push(sizeBuffer);
-      chunks.push(file.data);
-    }
-
-    const batchData = Buffer.concat(chunks);
+    // Build batch data using shared binary protocol utilities
+    const batchData = buildBlobBatch(blobs);
 
     const response = await fetch(`${this.baseUrl}/fork/${this.forkName}/publish/blob-batch`, {
       method: 'POST',
@@ -167,4 +188,6 @@ export class TargetCDNClient {
       throw new Error(`Failed to finish publish: ${response.status} ${errorText}`);
     }
   }
+
+  // Batching logic now in shared library
 }
